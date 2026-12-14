@@ -1,0 +1,9 @@
+beautifulsoup4
+eccodes
+matplotlib
+netCDF4
+numpy
+pandas
+requests
+tqdm
+xarray
