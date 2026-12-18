@@ -17,6 +17,7 @@ def extract_requests(input_path, output_dir):
     stats_path = output_dir / f"{input_path.stem}_request_stats.csv"
     message_counts = Counter()
     total_messages = 0
+    weather_requests = 0
     output_dir.mkdir(parents=True, exist_ok=True)
 
     with TemporaryDirectory(dir=output_dir) as temp_dir:
@@ -34,8 +35,12 @@ def extract_requests(input_path, output_dir):
                     chunk["message"].str.upper().str.split().str.join(" ")
                 )
                 matches = normalized.str.match(r"^REQUEST\b", na=False)
-                chunk.loc[matches].to_csv(output, index=False, header=index == 0)
-                message_counts.update(normalized[matches].value_counts().to_dict())
+                request_messages = normalized[matches]
+                contains_weather = request_messages.str.contains(r"\bWEATHER\b", na=False)
+                weather_requests += int(contains_weather.sum())
+                requests = chunk.loc[matches].assign(contains_weather=contains_weather)
+                requests.to_csv(output, index=False, header=index == 0)
+                message_counts.update(request_messages.value_counts().to_dict())
 
         stats = pd.DataFrame(
             message_counts.items(), columns=["normalized_message", "count"]
@@ -50,8 +55,13 @@ def extract_requests(input_path, output_dir):
         temp_stats.replace(stats_path)
 
     percentage = 100 * total_requests / total_messages if total_messages else 0
+    weather_percentage = 100 * weather_requests / total_requests if total_requests else 0
     print(f"CPDLC messages scanned: {total_messages:,}")
     print(f"REQUEST messages: {total_requests:,} ({percentage:.2f}%)")
+    print(
+        f"Requests mentioning WEATHER: {weather_requests:,} "
+        f"({weather_percentage:.2f}% of requests)"
+    )
     for keyword, count in (
         stats.groupby("request_keyword", dropna=False)["count"].sum()
         .sort_values(ascending=False)
