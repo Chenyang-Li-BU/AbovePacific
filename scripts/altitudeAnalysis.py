@@ -210,4 +210,10 @@ plt.colorbar(label="Number of flights")
 plt.xlabel("Total surveillance points")
 plt.ylabel("Number of altitude-change points")
 plt.title("Relationship Between Reporting and Altitude Changes")
+
+from matplotlib.ticker import MaxNLocator
+
+ax = plt.gca()
+ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+ax.xaxis.set_major_locator(MaxNLocator(integer=True))
 plt.show()

@@ -1,10 +1,10 @@
 import pandas as pd
-import numpy as np
+from pathlib import Path
 
-cpdlc_path = r"/Users/chenyangli/Desktop/data/CPDLC/CF00ODLST_DL-CPDLC_20240102.csv"
+cpdlc_folder = Path(r"/Users/chenyangli/Desktop/data/CPDLC")
+
+
 surveillance_path = r"/Users/chenyangli/Desktop/AbovePacificOcean/data/R220_filtered.csv"
-
-chunk_size = 100000
 
 usecols = [0, 2, 7, 8, 11, 14, 15, 20]
 
@@ -23,13 +23,33 @@ column_names = [
 # =============================
 
 start_date = pd.Timestamp("2024-01-01")
-scan_days = 7
+scan_days = 30
 
 end_date = start_date + pd.Timedelta(days=scan_days - 1)
 chunk_size = 100000
 
+if scan_days < 1:
+    raise ValueError("scan_days must be at least 1.")
 
+# Generate the CPDLC file list for the selected date range
+cpdlc_files = []
+missing_files = []
 
+for date in pd.date_range(start_date, end_date):
+    cpdlc_path = cpdlc_folder / f"CF00ODLST_DL-CPDLC_{date:%Y%m%d}.csv"
+
+    if cpdlc_path.is_file():
+        cpdlc_files.append(cpdlc_path)
+    else:
+        missing_files.append(cpdlc_path)
+        print(f"Missing file: {cpdlc_path.name}")
+
+print("Requested date range:", start_date.date(), "to", end_date.date())
+print("CPDLC files found:", len(cpdlc_files))
+print("Missing CPDLC files:", len(missing_files))
+
+if not cpdlc_files:
+    raise FileNotFoundError("No CPDLC files found in the selected date range.")
 
 # Read DLCS data
 surveillance = pd.read_csv(surveillance_path)
@@ -94,56 +114,58 @@ matched_chunks = []
 total_scanned = 0
 total_matched = 0
 
-start_date = surveillance["date"].min()
-end_date = surveillance["date"].max()
+for cpdlc_path in cpdlc_files:
+    print(f"\nProcessing file: {cpdlc_path.name}")
 
-for i, chunk in enumerate(pd.read_csv(
-    cpdlc_path,
-    header=None,
-    usecols=usecols,
-    chunksize=chunk_size,
-    dtype=str
-)):
+    for i, chunk in enumerate(pd.read_csv(
+        cpdlc_path,
+        header=None,
+        usecols=usecols,
+        chunksize=chunk_size,
+        dtype=str
+    )):
 
-    chunk.columns = column_names
-    #clean leading dots
-    chunk["registration"] = chunk["registration"].str.lstrip(".")
-    #clean formatting
-    chunk = clean_identifiers(chunk)
+        chunk.columns = column_names
+        #clean leading dots
+        chunk["registration"] = chunk["registration"].str.lstrip(".")
+        #clean formatting
+        chunk = clean_identifiers(chunk)
 
-    print(chunk.head(10).to_string(index=False))
-    total_scanned += len(chunk)
+        print(chunk.head(10).to_string(index=False))
+        total_scanned += len(chunk)
 
-    # Convert date format
-    chunk["date"] = pd.to_datetime(
-        chunk["date"],
-        format="%Y-%m-%d"
-    ).dt.normalize()
+        # Convert date format
+        chunk["date"] = pd.to_datetime(
+            chunk["date"],
+            format="%Y-%m-%d"
+        ).dt.normalize()
 
-    # Restrict to the surveillance date range
-    chunk = chunk[
-        chunk["date"].between(start_date, end_date)
-    ]
+        # Restrict to the surveillance date range
+        chunk = chunk[
+            chunk["date"].between(start_date, end_date)
+        ]
 
-    # Match selected R220 flights
-    matched = chunk.merge(
-        flight_list,
-        on=flight_columns,
-        how="inner"
-    )
+        # Match selected R220 flights
+        matched = chunk.merge(
+            flight_list,
+            on=flight_columns,
+            how="inner"
+        )
 
-    total_matched += len(matched)
+        total_matched += len(matched)
 
-    if not matched.empty:
-        matched_chunks.append(matched)
+        if not matched.empty:
+            matched_chunks.append(matched)
 
-    print(
-        f"Chunk {i + 1} | "
-        f"Scanned: {total_scanned:,} | "
-        f"Matched: {total_matched:,}",
-        end="\r",
-        flush=True
-    )
+        print(
+            f"Chunk {i + 1} | "
+            f"Scanned: {total_scanned:,} | "
+            f"Matched: {total_matched:,}",
+            end="\r",
+            flush=True
+        )
+
+    print()
 
 print("\nScanning completed.")
 
