@@ -1,11 +1,14 @@
 """Extract and summarize REQUEST messages from the matched CPDLC CSV."""
 
 import argparse
+from calendar import month_abbr
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pandas as pd
+from matplotlib.figure import Figure
+from matplotlib.ticker import MaxNLocator
 
 
 CHUNK_SIZE = 100_000
@@ -71,6 +74,58 @@ def extract_requests(input_path, output_dir):
         print(f"  {label}: {count:,}")
     print(f"Extracted rows: {requests_path}")
     print(f"Message statistics: {stats_path}")
+    plot_weather_deviations(requests_path)
+
+
+def plot_weather_deviations(requests_path):
+    """Read the extracted requests and chart weather deviations by month."""
+    monthly_counts = Counter()
+    invalid_dates = 0
+    with pd.read_csv(
+        requests_path,
+        usecols=lambda column: column in {"date", "message"},
+        dtype=str,
+        chunksize=CHUNK_SIZE,
+    ) as chunks:
+        for chunk in chunks:
+            if "date" not in chunk.columns:
+                print("Monthly chart skipped because the requests CSV has no date column.")
+                return
+
+            messages = chunk["message"].str.upper()
+            matches = messages.str.contains(r"\bWEATHER\b", na=False) & (
+                messages.str.contains(r"\bDEVIATION\b", na=False)
+            )
+            dates = pd.to_datetime(
+                chunk.loc[matches, "date"], format="%Y-%m-%d", errors="coerce"
+            )
+            invalid_dates += int(dates.isna().sum())
+            months = dates.dt.month.dropna().astype(int)
+            monthly_counts.update(months.value_counts().to_dict())
+
+    counts = [monthly_counts[month] for month in range(1, 13)]
+    figure = Figure(figsize=(9, 4), layout="constrained")
+    axis = figure.subplots()
+    bars = axis.bar(month_abbr[1:], counts, color="#26757b")
+    axis.bar_label(
+        bars, labels=[str(count) if count else "" for count in counts], padding=3
+    )
+    axis.set_ylim(0, max(1, max(counts) * 1.18))
+    axis.yaxis.set_major_locator(MaxNLocator(integer=True))
+    axis.set(
+        title="Requests mentioning weather and deviation by month",
+        xlabel="Month",
+        ylabel="Number of requests",
+    )
+    chart_path = requests_path.with_name(
+        f"{requests_path.stem}_weather_deviations_by_month.png"
+    )
+    figure.savefig(chart_path, dpi=150)
+
+    print(f"Weather deviation requests plotted: {sum(counts):,}")
+    if invalid_dates:
+        print(f"Matching requests without a valid date: {invalid_dates:,}")
+    print(f"Monthly chart: {chart_path}")
 
 
 def main():
