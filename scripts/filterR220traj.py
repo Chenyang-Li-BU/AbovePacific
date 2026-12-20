@@ -12,27 +12,35 @@ tolerance = 10
 min_points = 5
 
 
-#the three waypoints in R220
-def dms_to_decimal(d, m, s):
-    return d + m / 60 + s / 3600
+# Waypoints in route order as (latitude, longitude).
+routes = {
+    "R220": [
+        (49.7100, 159.3467),  # NIPPI
+        (46.2167, 153.0033),  # NOGAL
+        (42.3911, 147.4758),  # NUBDA
+    ],
+    "M523": [
+        (49.3564, 159.6856),  # HARKI
+        (45.8744, 153.3639),  # IGPAK
+        (42.0661, 147.8486),  # ISMAV
+    ],
+    "R580": [
+        (48.9950, 160.0117),  # OMOTO
+        (45.5309, 153.7200),  # OPULO
+        (41.7395, 148.2174),  # ONEMU
+    ],
+    "A590": [
+        (48.2790, 160.6813),  # PASRO
+        (44.8577, 154.4167),  # PUGAL
+        (41.0846, 148.9424),  # POXED
+    ],
+}
 
-
-NIPPI = (
-    dms_to_decimal(49, 42, 36.00),
-    dms_to_decimal(159, 20, 48.00)
-)
-
-NOGAL = (
-    dms_to_decimal(46, 13, 0.00),
-    dms_to_decimal(153, 0, 12.01)
-)
-
-NUBDA = (
-    dms_to_decimal(42, 23, 27.78),
-    dms_to_decimal(147, 28, 32.74)
-)
-
-waypoints = [NIPPI, NOGAL, NUBDA]
+segments = [
+    (start, end)
+    for waypoints in routes.values()
+    for start, end in zip(waypoints, waypoints[1:])
+]
 
 
 #decide whether the point is within the route
@@ -85,10 +93,12 @@ def on_route_segment(lat, lon, start, end, tolerance=10):
         lat1, lon1, lat2, lon2
     )
 
+    # Allow for floating-point rounding at the segment endpoints.
+    endpoint_margin = 1e-9  # nautical miles
     return (
         (np.abs(xtd) <= tolerance) &
-        (atd >= 0) &
-        (atd <= segment_length)
+        (atd >= -endpoint_margin) &
+        (atd <= segment_length + endpoint_margin)
     )
 
 
@@ -165,26 +175,13 @@ for i, chunk in enumerate(pd.read_csv(
 
         last_date = chunk["date"].max()
 
-        # R220 segment 1: NIPPI - NOGAL
-        segment_1 = on_route_segment(
-            chunk["lat_1"],
-            chunk["lon_1"],
-            NIPPI,
-            NOGAL,
-            tolerance
-        )
-
-        # R220 segment 2: NOGAL - NUBDA
-        segment_2 = on_route_segment(
-            chunk["lat_1"],
-            chunk["lon_1"],
-            NOGAL,
-            NUBDA,
-            tolerance
-        )
-
-        # Keep only points within R220
-        filtered = chunk[segment_1 | segment_2].copy()
+        # Combine the segment masks so each source row is kept at most once.
+        lat = chunk["lat_1"].to_numpy()
+        lon = chunk["lon_1"].to_numpy()
+        in_corridor = np.zeros(len(chunk), dtype=bool)
+        for start, end in segments:
+            in_corridor |= on_route_segment(lat, lon, start, end, tolerance)
+        filtered = chunk.loc[in_corridor].copy()
 
         total_filtered_rows += len(filtered)
 
@@ -248,8 +245,9 @@ print("Calendar days covered:",
 print("Actual days recorded:", len(scanned_dates))
 print("Total scanned rows:", total_scanned_rows)
 
-print("\n===== R220 Filtering Summary =====")
+print("\n===== Route Filtering Summary =====")
 
+print("Routes:", ", ".join(routes))
 print("Tolerance (NM):", tolerance)
 print("Minimum points required:", min_points)
 '''
@@ -270,12 +268,12 @@ print("Standard deviation:",
       round(flight_summary["point_count"].std(), 2))
 
 filtered_df.to_csv(
-    "/Users/chenyangli/Desktop/AbovePacificOcean/data/R220_filtered.csv",
+    "/Users/chenyangli/Desktop/AbovePacificOcean/data/segments_filtered.csv",
     index=False
 )
 
 flight_summary.to_csv(
-    "/Users/chenyangli/Desktop/AbovePacificOcean/data/R220_flight_summary.csv",
+    "/Users/chenyangli/Desktop/AbovePacificOcean/data/flight_summary.csv",
     index=False
 )
 
@@ -311,6 +309,6 @@ plt.xticks(range(5, 51, 5))
 
 plt.xlabel("Number of points per flight")
 plt.ylabel("Number of flights")
-plt.title("Distribution of Surveillance Points on R220 (5–50)")
+plt.title("Distribution of Surveillance Points Across Selected Routes (5–50)")
 plt.legend()
 plt.show()

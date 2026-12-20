@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 # Adjustable parameters
 # =============================
 
-file_path = r"/Users/chenyangli/Desktop/AbovePacificOcean/data/R220_filtered.csv"
+file_path = r"/Users/chenyangli/Desktop/AbovePacificOcean/data/segments_filtered.csv"
 
 altitude_threshold = 500
 altitude_column = "alt_1"

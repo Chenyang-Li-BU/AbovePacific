@@ -4,7 +4,7 @@ from pathlib import Path
 cpdlc_folder = Path(r"/Users/chenyangli/Desktop/data/CPDLC")
 
 
-surveillance_path = r"/Users/chenyangli/Desktop/AbovePacificOcean/data/R220_filtered.csv"
+surveillance_path = r"/Users/chenyangli/Desktop/AbovePacificOcean/data/segments_filtered.csv"
 
 usecols = [0, 2, 7, 8, 11, 14, 15, 20]
 
@@ -145,7 +145,7 @@ for cpdlc_path in cpdlc_files:
             chunk["date"].between(start_date, end_date)
         ]
 
-        # Match selected R220 flights
+        # Match flights selected by the route filter
         matched = chunk.merge(
             flight_list,
             on=flight_columns,

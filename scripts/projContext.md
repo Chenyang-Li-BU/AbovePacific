@@ -124,8 +124,8 @@ This is a preliminary identification method and may split flights crossing midni
 
 The main output files are:
 
-- `R220_filtered.csv`: All retained surveillance points within the selected R220 section.
-- `R220_flight_summary.csv`: Each selected flight and its number of surveillance points.
+- `segments_filtered.csv`: All retained surveillance points across the selected R220, M523, R580, and A590 segments.
+- `flight_summary.csv`: Each selected flight and its number of retained surveillance points across those segments.
 
 The statistical outputs include:
 
@@ -253,7 +253,7 @@ This is currently a research hypothesis, not a confirmed relationship.
 
 My next objective is to investigate the relationship between surveillance reporting frequency and actual aircraft altitude changes.
 
-I want to develop a new Python script that reads the existing `R220_filtered.csv` rather than processing the original TXT files again.
+I want to develop a new Python script that reads `segments_filtered.csv` rather than processing the original TXT files again.
 
 The initial analysis should include:
 
